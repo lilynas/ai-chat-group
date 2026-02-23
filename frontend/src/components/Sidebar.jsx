@@ -69,6 +69,10 @@ export default function Sidebar() {
                         onClick={() => setIsOpen(false)}>
                         <span className="nav-item-icon">⚙️</span> 设置
                     </NavLink>
+                    <NavLink to="/logs" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                        onClick={() => setIsOpen(false)}>
+                        <span className="nav-item-icon">📋</span> 日志
+                    </NavLink>
 
                     <div className="nav-divider" />
 

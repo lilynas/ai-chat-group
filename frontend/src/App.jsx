@@ -8,6 +8,7 @@ import ChatRoomPage from './pages/ChatRoomPage';
 import AgentsPage from './pages/AgentsPage';
 import SettingsPage from './pages/SettingsPage';
 import SharePage from './pages/SharePage';
+import LogsPage from './pages/LogsPage';
 import Sidebar from './components/Sidebar';
 
 function ProtectedRoute({ children }) {
@@ -61,6 +62,11 @@ function AppRoutes() {
             <Route path="/settings" element={
                 <ProtectedRoute>
                     <AppLayout><SettingsPage /></AppLayout>
+                </ProtectedRoute>
+            } />
+            <Route path="/logs" element={
+                <ProtectedRoute>
+                    <AppLayout><LogsPage /></AppLayout>
                 </ProtectedRoute>
             } />
             <Route path="*" element={<Navigate to="/" replace />} />

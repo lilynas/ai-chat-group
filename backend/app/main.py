@@ -8,7 +8,12 @@ import os
 
 from app.config import settings
 from app.database import init_db
-from app.routers import auth_router, agents, chats, share, sync
+from app.routers import auth_router, agents, chats, share, sync, llm, logs
+from app.utils.logging import setup_logging
+
+
+# Initialize logging before app starts
+setup_logging()
 
 
 @asynccontextmanager
@@ -40,6 +45,8 @@ app.include_router(agents.router)
 app.include_router(chats.router)
 app.include_router(share.router)
 app.include_router(sync.router)
+app.include_router(llm.router)
+app.include_router(logs.router)
 
 
 @app.get("/api/health")

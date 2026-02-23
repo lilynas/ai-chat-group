@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
-import { authAPI, syncAPI } from '../api/client';
+import { authAPI, syncAPI, llmAPI } from '../api/client';
 
 export default function SettingsPage() {
     const { user, updateUser } = useAuth();
@@ -17,7 +17,16 @@ export default function SettingsPage() {
     const [webdavPassword, setWebdavPassword] = useState('');
     const [webdavPath, setWebdavPath] = useState(user?.webdav_path || '/ai-group-chat/');
 
-    const showMessage = (msg, isError = false) => {
+    // LLM test state
+    const [llmTesting, setLlmTesting] = useState(false);
+    const [llmTestResult, setLlmTestResult] = useState(null);
+
+    // Models state
+    const [availableModels, setAvailableModels] = useState([]);
+    const [loadingModels, setLoadingModels] = useState(false);
+    const [showModelDropdown, setShowModelDropdown] = useState(false);
+
+    const showMessage = (msg) => {
         setMessage(msg);
         setTimeout(() => setMessage(''), 3000);
     };
@@ -33,10 +42,50 @@ export default function SettingsPage() {
             updateUser(res.data);
             showMessage('LLM 配置已保存');
         } catch (e) {
-            showMessage('保存失败', true);
+            showMessage('保存失败');
         } finally {
             setSaving(false);
         }
+    };
+
+    const testLLMConnection = async () => {
+        setLlmTesting(true);
+        setLlmTestResult(null);
+        try {
+            const res = await llmAPI.test({
+                base_url: llmBaseUrl || undefined,
+                api_key: llmApiKey || undefined,
+            });
+            setLlmTestResult(res.data);
+            if (res.data.connected && res.data.models.length > 0) {
+                setAvailableModels(res.data.models);
+            }
+        } catch (e) {
+            setLlmTestResult({ connected: false, error: '请求失败' });
+        } finally {
+            setLlmTesting(false);
+        }
+    };
+
+    const fetchModels = async () => {
+        setLoadingModels(true);
+        try {
+            const res = await llmAPI.models({
+                base_url: llmBaseUrl || undefined,
+                api_key: llmApiKey || undefined,
+            });
+            setAvailableModels(res.data);
+            setShowModelDropdown(true);
+        } catch (e) {
+            showMessage('获取模型列表失败');
+        } finally {
+            setLoadingModels(false);
+        }
+    };
+
+    const selectModel = (model) => {
+        setLlmModel(model);
+        setShowModelDropdown(false);
     };
 
     const saveWebDAVSettings = async () => {
@@ -52,7 +101,7 @@ export default function SettingsPage() {
             updateUser(res.data);
             showMessage('WebDAV 配置已保存');
         } catch (e) {
-            showMessage('保存失败', true);
+            showMessage('保存失败');
         } finally {
             setSaving(false);
         }
@@ -69,7 +118,7 @@ export default function SettingsPage() {
             window.URL.revokeObjectURL(url);
             showMessage('导出成功');
         } catch (e) {
-            showMessage('导出失败', true);
+            showMessage('导出失败');
         }
     };
 
@@ -81,7 +130,7 @@ export default function SettingsPage() {
             showMessage(`导入成功：${res.data.imported_agents} 个角色, ${res.data.imported_chats} 个群聊`);
             window.__refreshSidebarChats?.();
         } catch (e) {
-            showMessage('导入失败', true);
+            showMessage('导入失败');
         }
         e.target.value = '';
     };
@@ -91,7 +140,7 @@ export default function SettingsPage() {
             await syncAPI.webdavPush();
             showMessage('已推送到 WebDAV');
         } catch (e) {
-            showMessage('推送失败：' + (e.response?.data?.detail || e.message), true);
+            showMessage('推送失败：' + (e.response?.data?.detail || e.message));
         }
     };
 
@@ -102,7 +151,7 @@ export default function SettingsPage() {
             showMessage(`拉取成功：${res.data.imported_agents} 个角色, ${res.data.imported_chats} 个群聊`);
             window.__refreshSidebarChats?.();
         } catch (e) {
-            showMessage('拉取失败：' + (e.response?.data?.detail || e.message), true);
+            showMessage('拉取失败：' + (e.response?.data?.detail || e.message));
         }
     };
 
@@ -111,7 +160,7 @@ export default function SettingsPage() {
             const res = await syncAPI.webdavStatus();
             showMessage(res.data.connected ? 'WebDAV 连接成功 ✓' : 'WebDAV 连接失败 ✗');
         } catch (e) {
-            showMessage('检查连接失败', true);
+            showMessage('检查连接失败');
         }
     };
 
@@ -158,13 +207,95 @@ export default function SettingsPage() {
                     </div>
                     <div className="form-group">
                         <label className="form-label">默认模型</label>
-                        <input className="form-input" value={llmModel}
-                            onChange={e => setLlmModel(e.target.value)}
-                            placeholder="gpt-4o" />
+                        <div style={{ display: 'flex', gap: 8, position: 'relative' }}>
+                            <input className="form-input" value={llmModel}
+                                onChange={e => setLlmModel(e.target.value)}
+                                placeholder="gpt-4o"
+                                style={{ flex: 1 }} />
+                            <button
+                                className="btn btn-secondary btn-sm"
+                                onClick={fetchModels}
+                                disabled={loadingModels}
+                                title="从 Provider 获取可用模型列表"
+                            >
+                                {loadingModels
+                                    ? <span className="spinner" style={{ width: 14, height: 14 }} />
+                                    : '📋 获取模型'}
+                            </button>
+                        </div>
+
+                        {/* Model dropdown */}
+                        {showModelDropdown && availableModels.length > 0 && (
+                            <div style={{
+                                marginTop: 8, maxHeight: 200, overflow: 'auto',
+                                border: '1px solid var(--border)', borderRadius: 8,
+                                background: 'var(--bg-secondary)',
+                            }}>
+                                {availableModels.map(model => (
+                                    <div
+                                        key={model}
+                                        onClick={() => selectModel(model)}
+                                        style={{
+                                            padding: '8px 12px', cursor: 'pointer', fontSize: 13,
+                                            borderBottom: '1px solid var(--border)',
+                                            background: model === llmModel ? 'var(--accent-bg)' : 'transparent',
+                                            color: model === llmModel ? 'var(--accent)' : 'var(--text)',
+                                        }}
+                                        onMouseEnter={e => e.target.style.background = 'var(--accent-bg)'}
+                                        onMouseLeave={e => e.target.style.background = model === llmModel ? 'var(--accent-bg)' : 'transparent'}
+                                    >
+                                        {model}
+                                    </div>
+                                ))}
+                                <div
+                                    onClick={() => setShowModelDropdown(false)}
+                                    style={{
+                                        padding: '6px 12px', cursor: 'pointer', fontSize: 12,
+                                        color: 'var(--text-muted)', textAlign: 'center',
+                                    }}
+                                >
+                                    关闭列表
+                                </div>
+                            </div>
+                        )}
                     </div>
-                    <button className="btn btn-primary" onClick={saveLLMSettings} disabled={saving}>
-                        保存 LLM 配置
-                    </button>
+
+                    <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                        <button className="btn btn-primary" onClick={saveLLMSettings} disabled={saving}>
+                            保存 LLM 配置
+                        </button>
+                        <button className="btn btn-secondary" onClick={testLLMConnection} disabled={llmTesting}>
+                            {llmTesting
+                                ? <><span className="spinner" style={{ width: 14, height: 14 }} /> 测试中...</>
+                                : '🔌 测试连接'}
+                        </button>
+                    </div>
+
+                    {/* Test result */}
+                    {llmTestResult && (
+                        <div style={{
+                            marginTop: 12, padding: '12px 16px', borderRadius: 8,
+                            background: llmTestResult.connected ? 'rgba(34,197,94,0.1)' : 'rgba(239,68,68,0.1)',
+                            border: `1px solid ${llmTestResult.connected ? 'rgba(34,197,94,0.3)' : 'rgba(239,68,68,0.3)'}`,
+                        }}>
+                            <div style={{
+                                fontWeight: 600, fontSize: 14, marginBottom: 4,
+                                color: llmTestResult.connected ? '#22c55e' : '#f87171',
+                            }}>
+                                {llmTestResult.connected ? '✅ 连接成功' : '❌ 连接失败'}
+                            </div>
+                            {llmTestResult.connected && llmTestResult.models.length > 0 && (
+                                <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                                    可用模型数量：{llmTestResult.models.length}
+                                </div>
+                            )}
+                            {llmTestResult.error && (
+                                <div style={{ fontSize: 12, color: '#f87171', marginTop: 4, wordBreak: 'break-all' }}>
+                                    {llmTestResult.error}
+                                </div>
+                            )}
+                        </div>
+                    )}
                 </div>
 
                 {/* Import/Export */}

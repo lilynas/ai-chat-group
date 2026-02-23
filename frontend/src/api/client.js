@@ -79,6 +79,17 @@ export const syncAPI = {
     webdavStatus: () => api.get('/sync/webdav/status'),
 };
 
+// ── LLM ──
+export const llmAPI = {
+    test: (data) => api.post('/llm/test', data),
+    models: (data) => api.post('/llm/models', data),
+};
+
+// ── Logs ──
+export const logsAPI = {
+    fetch: (params) => api.get('/logs', { params }),
+};
+
 // ── WebSocket ──
 export function createChatWebSocket(chatId) {
     const token = localStorage.getItem('token');
@@ -86,3 +97,4 @@ export function createChatWebSocket(chatId) {
     const host = window.location.host;
     return new WebSocket(`${protocol}//${host}/api/chats/${chatId}/ws?token=${token}`);
 }
+
