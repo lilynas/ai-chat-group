@@ -1,0 +1,13 @@
+services:
+  app:
+    build: .
+    container_name: ai-group-chat
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/app/data
+    env_file:
+      - .env
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=sqlite+aiosqlite:///./data/app.db
